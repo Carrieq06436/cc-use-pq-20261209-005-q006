@@ -60,3 +60,12 @@ textarea { width: 100%; resize: vertical; }
 #breakdown:empty { display: none; }
 
 .extra:empty { display:none; }
+.award { border-left: 5px solid #7d8ea1; }
+.award.ok { border-left-color: #2f7d4f; }
+.award.warn { border-left-color: #b97a1f; }
+.award.bad { border-left-color: #a33b2c; }
+.button-link {
+  display: inline-block; border: 1px solid #b4c3d5; border-radius: .35rem;
+  padding: .35rem .65rem; text-decoration: none; background: var(--surface);
+}
+.button-link:hover { background: #e6effb; }

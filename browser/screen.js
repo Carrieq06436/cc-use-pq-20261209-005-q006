@@ -40,6 +40,7 @@ export function screen({ data, mode, catalog, student }) {
     <div class="buttons"><button id="apply" type="button" class="primary">登记工时</button>
     <button id="upload" type="button">收录出勤</button>
     <button id="report" type="button">月度凭证</button>
+    <button id="award" type="button">评奖证明</button>
     <button id="office" type="button">组织清册</button></div>
   </div>
   <p>2026 年 11 月有效工时 <strong id="total">${data.summary.minutes}</strong> 分钟</p>

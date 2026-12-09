@@ -7,6 +7,7 @@ const list = {
   inspect: () => import('./inspect.js'),
   report: () => import('./report.js'),
   office: () => import('./office-view.js'),
+  award: () => import('./award-view.js'),
 };
 const states = { pending: '待核验', accepted: '已认定', rejected: '未认定', withdrawn: '已撤回' };
 let controller;
@@ -90,6 +91,8 @@ function open(view, input) {
 function follow() {
   const claim = location.hash.match(/^#inspect\/(H[1-9]\d*)$/);
   if (claim) return enter('inspect', claim[1]);
+  const award = location.hash.match(/^#award(?:\/(A[1-9]\d*))?$/);
+  if (award) return enter('award', award[1]);
   if (location.hash === '#report' || location.hash === '#office') return enter(location.hash.slice(1));
   if (location.hash === '#submit/apply' || location.hash === '#submit/upload') {
     return enter('submit', location.hash.split('/')[1]);
@@ -101,7 +104,7 @@ summary.addEventListener('click', event => {
   const key = event.target.closest('[data-claim]')?.dataset.claim;
   if (key) return open('inspect', key);
   const button = event.target.closest('button')?.id;
-  if (button === 'report' || button === 'office') return open(button);
+  if (button === 'report' || button === 'office' || button === 'award') return open(button);
   if (button === 'apply' || button === 'upload') return open('submit', button);
 });
 window.addEventListener('popstate', follow);

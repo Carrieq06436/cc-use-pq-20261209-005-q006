@@ -4,6 +4,7 @@ import { offices, office, people, person, shift, shifts, interval,
   words, conflict, forbidden, invalid, missing, integer, period } from '../hours/rules.js';
 import { proofOf, historyOf, recordProof, shareOf, submission } from '../hours/evidence.js';
 import { quote, totalOf } from '../hours/allocate.js';
+import { awardOf, awardRecord, issueAward, listAwards, thresholdOf } from '../hours/award.js';
 
 function claimOf(data, id) {
   const claim = data.claims.find(item => item.id === id);
@@ -148,5 +149,35 @@ export class HoursDesk {
     person(student);
     period(month);
     return this.vault.read(state => totalOf(state, student, month));
+  }
+
+  awards(student, month) {
+    return this.vault.read(state => listAwards(state, student, period(month)));
+  }
+
+  issueAward(student, body) {
+    const who = person(student);
+    const month = period(body.month);
+    const threshold = thresholdOf(body.threshold);
+    const purpose = words(body.purpose);
+    return this.vault.post(student, body.request,
+      ['award', who.id, month, threshold, purpose], state => {
+        const issued = issueAward(state, {
+          student: who.id, month, threshold, purpose, seq: state.seq + 1,
+          now: this.clock().toISOString(),
+        });
+        return { award: issued };
+      });
+  }
+
+  verifyAward(id) {
+    return this.vault.read(state => awardOf(state, id));
+  }
+
+  awardCertificate(id) {
+    return this.vault.read(state => {
+      const record = awardRecord(state, id);
+      return { schema: 1, award: id, student: person(record.student), record, current: awardOf(state, id) };
+    });
   }
 }

@@ -109,7 +109,7 @@ export async function makeServer(desk, assets, logger = console) {
         check(request, reply, 'GET');
         return json(reply, 200, desk.proof(query(url, 'student'), query(url, 'event')));
       }
-      const student = path.match(/^\/api\/students\/([a-z]+)(?:\/(apply|report|day))?$/);
+      const student = path.match(/^\/api\/students\/([a-z]+)(?:\/(apply|report|day|awards))?$/);
       if (student) {
         const [, id, action] = student;
         if (action === 'apply') {
@@ -119,6 +119,7 @@ export async function makeServer(desk, assets, logger = console) {
         }
         check(request, reply, 'GET');
         if (action === 'day') return json(reply, 200, desk.day(id, query(url, 'day')));
+        if (action === 'awards') return json(reply, 200, desk.awards(id, query(url, 'month', '2026-11')));
         return json(reply, 200, action === 'report'
           ? desk.report(id, query(url, 'month', '2026-11')) : desk.home(id));
       }
@@ -131,6 +132,23 @@ export async function makeServer(desk, assets, logger = console) {
           'Cache-Control': 'no-store',
           'Content-Disposition': 'attachment; filename="' + report.team.id + '-' + report.month + '.tsv"',
         });
+      }
+      const awardIssue = path.match(/^\/api\/students\/([a-z]+)\/awards\/issue$/);
+      if (awardIssue) {
+        check(request, reply, 'POST');
+        const result = desk.issueAward(awardIssue[1], await payload(request));
+        return json(reply, result.replayed ? 200 : 201, result);
+      }
+      const award = path.match(/^\/api\/awards\/(A[1-9]\d*)(?:\/(certificate))?$/);
+      if (award) {
+        check(request, reply, 'GET');
+        const [, id, action] = award;
+        if (action === 'certificate') {
+          return json(reply, 200, desk.awardCertificate(id), {
+            'Content-Disposition': 'attachment; filename="' + id + '.json"',
+          });
+        }
+        return json(reply, 200, desk.verifyAward(id));
       }
       const claim = path.match(/^\/api\/claims\/(H[1-9]\d*)(?:\/(confirm|certificate|compare))?$/);
       if (claim) return await caseRequest(desk, request, reply, url, ...claim.slice(1));

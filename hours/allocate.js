@@ -45,11 +45,12 @@ export function quote(state, claim, span) {
 }
 
 export function totalOf(state, student, month) {
+  const prefix = month + '-';
   const days = new Map();
   for (const claim of state.claims) {
     if (claim.student !== student) continue;
     const event = shift(claim.event);
-    if (!event.day.startsWith(month)) continue;
+    if (!event.day.startsWith(prefix)) continue;
     const selected = claim.decisions.at(-1);
     if (selected?.status !== 'accepted') continue;
     if (!days.has(event.day)) days.set(event.day, []);

@@ -20,3 +20,19 @@
 - `GET /api/claims/H1` 提供当前证明、待选区段及历史。在同一路径下 `POST /confirm` 提交 `actor`、`request`、`status`、`version`、`proofRev`、`expectedMinutes`、`segments`、`note`。未认定和撤回时提交零分钟和空区段。
 - `GET /api/claims/H1/certificate?version=1` 下载一份历史凭证。使用 `/compare?left=1&right=2` 比较两版。
 - `GET /api/students/jia/day?day=2026-11-20` 查看当日分布。月度及组织信息通过 `/api/students/jia/report?month=2026-11` 与 `/api/offices/library?month=2026-11` 获取。组织清册还可在组织路径后加 `/export` 下载。
+
+## 评奖证明
+
+评奖只看指定月份的有效志愿工时。学生在“评奖证明”里按月份与门槛（例如十一月 220 分钟）出具证明；只有当前有效工时达到门槛才能签发。每份证明固化签发时支持资格的认定（申请、凭证版本、分钟与区段），评审可逐条核对当时依据，并看到它当前是否还能用于该用途：
+
+- `仍然有效`：签发依据未变化，当前工时仍达到门槛。
+- `待重新确认`：证明所依据的认定已重新认定（版本变化）。若当前工时回落到门槛下同时标注当前不满足，回落期间不能出具新证明；恢复达标后可出具更正后的新证明，旧证明保留原状态、原签发依据且仍可下载。
+- 无关月份的工时更正不会使证明失效：依据只含证明月份的认定，十二月的变化不影响十一月证明。
+
+接口：
+
+- `GET /api/students/jia/awards?month=2026-11` 列出该生当月所有评奖证明及实时核验状态。
+- 以 JSON POST 到 `/api/students/jia/awards/issue`，提交 `request`、`month`、`threshold`、`purpose` 出具证明，未达门槛返回 409。
+- `GET /api/awards/A1` 核验一份证明；`GET /api/awards/A1/certificate` 下载含原签发记录与当前状态的原件。
+
+冷开从默认入口进入档案至月度合计出现，按需脚本（入口、共享与月度三个分块）总量硬上限 11 KiB，由 `npm run acceptance` 实测守护；评奖证明是独立的按需分块，不计入月度路径。

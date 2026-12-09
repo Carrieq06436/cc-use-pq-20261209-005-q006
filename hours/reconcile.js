@@ -40,9 +40,10 @@ export function explainDay(state, student, day) {
 
 export function organizationReport(state, group, month) {
   const team = office(group);
+  const prefix = month + '-';
   const collection = state.claims.filter(claim => {
     const event = shift(claim.event);
-    return event.office === team.id && event.day.startsWith(month);
+    return event.office === team.id && event.day.startsWith(prefix);
   });
   const entries = collection.map(claim => {
     const versions = historyOf(state, claim.student, claim.event);

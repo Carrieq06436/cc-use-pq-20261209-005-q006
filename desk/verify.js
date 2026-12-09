@@ -1,6 +1,7 @@
 import { person, shift, office } from '../hours/rules.js';
 import { identity, submission } from '../hours/evidence.js';
 import { count, overlap } from '../hours/allocate.js';
+import { thresholdOf } from '../hours/award.js';
 
 const require = (truth, condition) => {
   if (!truth) throw Error('工时档案核验失败：' + condition);
@@ -67,12 +68,43 @@ function verifyClaims(state) {
   }
 }
 
+function verifyAwards(state) {
+  const ids = new Set();
+  for (const award of state.awards) {
+    require(/^A[1-9]\d*$/.test(award.id) && !ids.has(award.id) && Number(award.id.slice(1)) < state.nextAward,
+      '评奖证明编号非法');
+    ids.add(award.id);
+    person(award.student);
+    require(typeof award.purpose === 'string' && award.purpose.length > 0 && award.purpose.length <= 240 &&
+      typeof award.issuedAt === 'string' && Number.isFinite(Date.parse(award.issuedAt)) &&
+      Number.isSafeInteger(award.issuedSeq) && award.issuedSeq > 0 && award.issuedSeq <= state.seq &&
+      /^2026-1[12]$/.test(award.month) && award.threshold === thresholdOf(award.threshold) &&
+      Array.isArray(award.basis) && award.basis.length && award.minutes ===
+      award.basis.reduce((sum, item) => sum + item.minutes, 0) && award.minutes >= award.threshold,
+      '评奖证明内容不完整或未达到门槛');
+    for (const item of award.basis) {
+      const claim = state.claims.find(entry => entry.id === item.claim);
+      require(claim && claim.student === award.student, '评奖证明引用的认定不存在');
+      const event = shift(claim.event);
+      require(event.id === item.event && event.day.startsWith(award.month + '-') &&
+        event.day === item.day && typeof item.title === 'string', '评奖证明引用的活动与月份不符');
+      const decision = claim.decisions.find(entry => entry.version === item.version);
+      require(decision?.status === 'accepted' && decision.minutes === item.minutes &&
+        equivalent(decision.segments, item.segments) && item.minutes === count(item.segments),
+        '评奖证明记载的认定依据无法回查');
+    }
+  }
+}
+
 export function audit(state) {
   require(state?.schema === 1 && Number.isSafeInteger(state.seq) && state.seq >= 0 &&
-    Number.isSafeInteger(state.next) && state.next > 0 && state.evidence && state.receipts &&
-    Array.isArray(state.claims), '存储格式未知');
+    Number.isSafeInteger(state.next) && state.next > 0 &&
+    Number.isSafeInteger(state.nextAward) && state.nextAward > 0 &&
+    state.evidence && state.receipts &&
+    Array.isArray(state.claims) && Array.isArray(state.awards), '存储格式未知');
   verifyProofs(state.evidence);
   verifyClaims(state);
+  verifyAwards(state);
   const seqs = new Set();
   for (const receipt of Object.values(state.receipts)) {
     require(receipt.result && typeof receipt.signature === 'string' &&

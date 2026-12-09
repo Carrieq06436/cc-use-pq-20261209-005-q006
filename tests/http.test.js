@@ -169,3 +169,97 @@ test('服务可用同一个入站操作回执抵御重复确认，同时保留�
   assert.equal(view.history.length, 1);
   assert.equal(view.candidate.minutes, 150);
 });
+
+async function novemberReady(get, post) {
+  for (const id of ['H1', 'H2']) {
+    const info = await result(await get(record(id)), 200);
+    const actor = id === 'H1' ? 'qin' : 'tang';
+    await result(await post(record(id) + '/confirm', input(info, actor)), 200);
+  }
+}
+
+test('评奖证明可出具可核验，回落与无关月份更正给出不同状态', async t => {
+  const { get, post } = await server(t);
+  await novemberReady(get, post);
+  const issue = payload => post('/api/students/jia/awards/issue', payload);
+  const first = await result(await issue({
+    request: 'award-nov-220', month: '2026-11', threshold: 220, purpose: '学院评奖资格',
+  }), 201);
+  assert.equal(first.award.id, 'A1');
+  assert.equal(first.award.status, 'valid');
+  assert.equal(first.award.basis.length, 2);
+  const replay = await result(await issue({
+    request: 'award-nov-220', month: '2026-11', threshold: 220, purpose: '学院评奖资格',
+  }), 200);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.award.id, 'A1');
+  const listed = await result(await get('/api/students/jia/awards?month=2026-11'), 200);
+  assert.deepEqual(listed.map(item => item.id), ['A1']);
+  const paper = await get('/api/awards/A1/certificate');
+  assert.equal(paper.headers.get('content-disposition'), 'attachment; filename="A1.json"');
+  const paperBody = await result(paper, 200);
+  assert.equal(paperBody.record.minutes, 240);
+  assert.equal(paperBody.current.status, 'valid');
+
+  // 十一月更正后回落：待重新确认，旧原件仍记载 240 分钟
+  await result(await post('/api/evidence', {
+    actor: 'qin', request: 'award-cut-shelf', student: 'jia', event: 'shelf',
+    start: 540, end: 660, rev: 2, note: '评奖后更正',
+  }), 200);
+  const moved = await result(await get(record('H1')), 200);
+  await result(await post(record('H1') + '/confirm', input(moved, 'qin')), 200);
+  const stale = await result(await get('/api/awards/A1'), 200);
+  assert.equal(stale.status, 'reconfirm');
+  assert.equal(stale.qualified, false);
+  assert.equal(stale.minutes, 210);
+  assert.equal((await result(await issue({
+    request: 'award-while-below', month: '2026-11', threshold: 220, purpose: '学院评奖资格',
+  }), 409)).code, 'award-not-qualified');
+
+  // 十二月更正不影响十一月证明的有效性（先让 H1 恢复到达标，再出具新证明）
+  await result(await post('/api/evidence', {
+    actor: 'qin', request: 'award-restore-shelf', student: 'jia', event: 'shelf',
+    start: 540, end: 675, rev: 3, note: '补回部分工时',
+  }), 200);
+  const restored = await result(await get(record('H1')), 200);
+  await result(await post(record('H1') + '/confirm', input(restored, 'qin')), 200);
+  const reissued = await result(await issue({
+    request: 'award-nov-220-v2', month: '2026-11', threshold: 220, purpose: '学院评奖资格',
+  }), 201);
+  assert.equal(reissued.award.id, 'A2');
+  assert.equal(reissued.award.status, 'valid');
+  await result(await post('/api/evidence', {
+    actor: 'tang', request: 'award-dec-proof', student: 'jia', event: 'early-event',
+    start: 0, end: 120, rev: 1, note: '十二月签到',
+  }), 200);
+  await result(await post('/api/students/jia/apply', {
+    request: 'award-dec-apply', event: 'early-event', start: 0, end: 120, note: '十二月服务',
+  }), 201);
+  const decId = (await result(await get('/api/students/jia'), 200)).claims.at(-1).id;
+  const decView = await result(await get(record(decId)), 200);
+  await result(await post(record(decId) + '/confirm', input(decView, 'tang')), 200);
+  await result(await post('/api/evidence', {
+    actor: 'tang', request: 'award-dec-fix', student: 'jia', event: 'early-event',
+    start: 0, end: 60, rev: 2, note: '十二月更正',
+  }), 200);
+  const decMoved = await result(await get(record(decId)), 200);
+  await result(await post(record(decId) + '/confirm', input(decMoved, 'tang')), 200);
+  const unaffected = await result(await get('/api/awards/A2'), 200);
+  assert.equal(unaffected.status, 'valid');
+  assert.equal(unaffected.basisChanged, false);
+  const oldPaper = await result(await get('/api/awards/A1/certificate'), 200);
+  assert.equal(oldPaper.record.minutes, 240);
+  assert.equal(oldPaper.current.status, 'reconfirm');
+});
+
+test('评奖入口区分月份、门槛和路由错误', async t => {
+  const { get, post } = await server(t);
+  assert.equal((await result(await get('/api/students/jia/awards?month=2025-11'), 400)).code, 'period');
+  assert.equal((await result(await get('/api/awards/A99'), 404)).code, 'award');
+  const bad = await post('/api/awards/A1/certificate', {});
+  assert.equal(bad.headers.get('allow'), 'GET');
+  assert.equal((await result(bad, 405)).code, 'method');
+  assert.equal((await result(await post('/api/students/jia/awards/issue', {
+    request: 'award-bad-threshold', month: '2026-11', threshold: 0, purpose: 'x',
+  }), 400)).code, 'number');
+});
